@@ -25,7 +25,7 @@
 ## 3. Steps
 1. Push the repository to GitHub (public for free Pages).
 2. Render → New → Blueprint → select repo → `infrastructure/deployment/render.yaml`. Fill the `sync: false` secrets: `DATABASE_URL` (existing DB + `?schema=propertysphere&sslmode=require`), JWT secrets (`openssl rand -hex 32`), webhook secrets, `CORS_ORIGINS=https://<user>.github.io`.
-3. Seed demo data once from your machine: `DATABASE_URL=<prod url> ALLOW_SEED=true NODE_ENV=production npm run db:seed`.
+3. Demo accounts are **not** created by deploys or migrations. Verify (read-only): `SELECT email, role, "isActive" FROM propertysphere."User" WHERE email LIKE '%@propertysphere.demo' ORDER BY email;`. To add only missing demo logins (never overwrites or resets): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' NODE_ENV=production ALLOW_SEED=true npm -w apps/api run seed:demo-users`. For a rich, idempotent demo dataset in the existing schema (6 cities, 18 units, 9 leases across all lifecycle states, ledger with overdue rent, CRM, maintenance, documents, notifications; creates only missing rows, never updates/deletes, keeps existing users): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' NODE_ENV=production ALLOW_SEED=true npm -w apps/api run seed:demo-data`. Legacy all-or-nothing seed (empty database only): `DATABASE_URL=<prod url> ALLOW_SEED=true NODE_ENV=production npm run db:seed`.
 4. GitHub → Settings → Pages → Source: GitHub Actions. Settings → Environments: create `staging` and `production` (add yourself as required reviewer on production). Variables: `PROD_API_URL`. Secrets: Render deploy hook URLs.
 5. Tag `v1.0.0` → Deploy workflow publishes Pages and triggers Render deploy hooks.
 
