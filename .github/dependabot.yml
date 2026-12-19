@@ -1,5 +1,14 @@
 version: 2
 updates:
-  - { package-ecosystem: npm, directory: "/", schedule: { interval: weekly }, open-pull-requests-limit: 5 }
+  - package-ecosystem: npm
+    directory: "/"
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    ignore:
+      # Breaking majors kept out deliberately: Prisma 7 changes the client generator (adapter must match client 6.x);
+      # ESLint 10 is pending typescript-eslint/react-hooks plugin support.
+      - { dependency-name: "@prisma/*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "prisma", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "eslint", update-types: ["version-update:semver-major"] }
   - { package-ecosystem: pip, directory: "/apps/analytics", schedule: { interval: weekly } }
   - { package-ecosystem: github-actions, directory: "/", schedule: { interval: weekly } }
