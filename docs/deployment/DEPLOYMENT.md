@@ -29,6 +29,14 @@
 4. GitHub → Settings → Pages → Source: GitHub Actions. Settings → Environments: create `staging` and `production` (add yourself as required reviewer on production). Variables: `PROD_API_URL`. Secrets: Render deploy hook URLs.
 5. Tag `v1.0.0` → Deploy workflow publishes Pages and triggers Render deploy hooks.
 
+### Schema isolation & migrations (shared database)
+- `DATABASE_URL` **must** end with `?schema=propertysphere&sslmode=require`. The API derives the schema from that parameter and passes it to the pg driver adapter **and** pins the session `search_path` (`apps/api/src/lib/prisma.ts`); the adapter alone ignores `?schema=`, which previously sent every query to `public`.
+- Migrations: the API container runs `prisma migrate deploy` on every start (classic engine honours `?schema=`), so the `propertysphere` schema, its tables and its own `_prisma_migrations` history are created/updated before the server listens; already-applied migrations are skipped (repeatable). A failed migration exits the container and Render keeps the previous deploy. Never use `prisma db push`.
+- Manual equivalent (from a trusted machine): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' npm run db:migrate`.
+- Verify (read-only): `SELECT table_name FROM information_schema.tables WHERE table_schema='propertysphere' ORDER BY 1;` and `SELECT migration_name FROM propertysphere._prisma_migrations;`
+- `/ready` returns 503 unless a model query against `propertysphere."Job"` succeeds, so an unmigrated schema can no longer report ready.
+- InsureCore's `public` schema is never written: the init migration only runs `CREATE SCHEMA IF NOT EXISTS "public"` (no-op) and `CREATE EXTENSION IF NOT EXISTS btree_gist` (skipped if already installed, otherwise created in `propertysphere`).
+
 ## 4. Operational limitations (honest)
 - Cold start ≈ 1 minute after 15 minutes idle; the UI shows a retryable "server waking up" message.
 - Two free services share 750 instance hours/month; idle services sleep, so typical demo usage stays within limits, but continuous traffic to both would exhaust the allowance.
