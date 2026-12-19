@@ -1,0 +1,400 @@
+openapi: 3.0.3
+info:
+  title: PropertySphere API
+  version: 1.0.0
+  description: |
+    Property listings, rental lifecycle and facility management API (Express + Prisma + PostgreSQL).
+
+    **Auth**: `Authorization: Bearer <accessToken>` (JWT, 15 min). Refresh tokens rotate on every use; re-use of a rotated token revokes the whole session family.
+    **Errors**: every error uses `{ "error": { "code", "message", "details?", "requestId" } }`. Send `x-request-id` to correlate logs.
+    **Pagination**: list endpoints accept `page` (>=1) and `pageSize` (1-100, default 20) and return `{ data, meta: { page, pageSize, total, totalPages } }`.
+    **Idempotency**: `POST /payments` requires an `Idempotency-Key` header (8-100 url-safe chars).
+    **Sandbox**: payments and e-signature are sandbox adapters — no real money moves and signatures are not legally binding.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local
+tags:
+  - { name: Auth }
+  - { name: Properties }
+  - { name: Listings & Search }
+  - { name: Inquiries & Visits }
+  - { name: Applications }
+  - { name: Leases }
+  - { name: Rent & Deposits }
+  - { name: Payments }
+  - { name: Maintenance }
+  - { name: Documents }
+  - { name: Platform }
+security: [{ bearer: [] }]
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    webhookSignature: { type: apiKey, in: header, name: x-signature, description: "HMAC-SHA256 `t=<unix>,v1=<hex(hmac(secret, t + '.' + body))>`; 5 minute tolerance" }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error:
+      description: Error envelope
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: LEASE_OVERLAP, enum: [BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, DUPLICATE, VALIDATION_ERROR, INVALID_TRANSITION, STALE_STATE, LEASE_OVERLAP, LEASE_NOT_READY, ALREADY_ACTIVE, UNIT_UNAVAILABLE, UNIT_LOCKED, DUPLICATE_APPLICATION, SLOT_TAKEN, IDEMPOTENCY_MISMATCH, OVERPAYMENT, NOT_PAYABLE, DEPOSIT_INSUFFICIENT, LEASE_ACTIVE, PAYMENT_PROVIDER_UNAVAILABLE, ANALYTICS_UNAVAILABLE, RATE_LIMITED, INTERNAL_ERROR] }
+            message: { type: string, example: Unit already has an overlapping active lease }
+            details: {}
+            requestId: { type: string }
+    PageMeta:
+      type: object
+      properties: { page: { type: integer }, pageSize: { type: integer }, total: { type: integer }, totalPages: { type: integer } }
+    Tokens:
+      type: object
+      properties: { accessToken: { type: string }, refreshToken: { type: string }, user: { $ref: '#/components/schemas/User' } }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [OWNER, BROKER, PROSPECTIVE_TENANT, ACTIVE_TENANT, FACILITY_MANAGER, ADMIN] }
+    PropertyInput:
+      type: object
+      required: [name, type, addressLine, city, area]
+      properties:
+        name: { type: string, minLength: 3 }
+        type: { type: string, enum: [APARTMENT, HOUSE, VILLA, COMMERCIAL, PG] }
+        description: { type: string }
+        addressLine: { type: string }
+        city: { type: string }
+        area: { type: string }
+        latitude: { type: number, minimum: -90, maximum: 90, description: Omit to geocode via OpenStreetMap Nominatim }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        amenities: { type: array, items: { type: string } }
+        marketValue: { type: number, description: Owner-declared value used for yield/valuation analytics }
+      example: { name: Sunrise Residency, type: APARTMENT, addressLine: Plot 12 Madhya Marg, city: Chandigarh, area: Sector 8, latitude: 30.7415, longitude: 76.795, amenities: [parking, lift], marketValue: 42000000 }
+    UnitInput:
+      type: object
+      required: [label, bedrooms, bathrooms, areaSqft, monthlyRent, deposit]
+      properties:
+        label: { type: string }
+        floor: { type: integer }
+        bedrooms: { type: integer }
+        bathrooms: { type: integer }
+        areaSqft: { type: integer }
+        furnished: { type: boolean }
+        monthlyRent: { type: number, minimum: 0.01 }
+        deposit: { type: number, minimum: 0 }
+      example: { label: A-101, bedrooms: 2, bathrooms: 2, areaSqft: 1100, monthlyRent: 27000, deposit: 54000 }
+    Listing:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        price: { type: string, example: '27000' }
+        status: { type: string, enum: [DRAFT, PUBLISHED, EXPIRED, ARCHIVED] }
+        featured: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        distanceKm: { type: number, description: Present on geospatial searches }
+    Lease:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [DRAFT, PENDING_SIGNATURE, SIGNED, ACTIVE, EXPIRED, TERMINATED, RENEWED] }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        monthlyRent: { type: string }
+        depositAmount: { type: string }
+        dueDay: { type: integer }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: string }
+        status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
+        providerRef: { type: string }
+        idempotencyKey: { type: string }
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Self-register (OWNER, BROKER or PROSPECTIVE_TENANT only)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password, name, role], properties: { email: { type: string }, password: { type: string, description: '>=8 chars, a letter and a digit' }, name: { type: string }, role: { type: string, enum: [OWNER, BROKER, PROSPECTIVE_TENANT] } } }, example: { email: riya@example.com, password: Secure123, name: Riya Sharma, role: PROSPECTIVE_TENANT } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '409': { $ref: '#/components/responses/Error' }, '422': { $ref: '#/components/responses/Error' } }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Log in
+      requestBody: { required: true, content: { application/json: { example: { email: owner@propertysphere.demo, password: Demo@1234 } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { $ref: '#/components/responses/Error' } }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate refresh token
+      requestBody: { required: true, content: { application/json: { example: { refreshToken: '<token>' } } } }
+      responses: { '200': { description: New access + refresh token }, '401': { $ref: '#/components/responses/Error' } }
+  /auth/logout:
+    post: { tags: [Auth], security: [], summary: 'Revoke refresh token', responses: { '204': { description: Revoked } } }
+  /auth/me:
+    get: { tags: [Auth], summary: 'Current user', responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }, '401': { $ref: '#/components/responses/Error' } } }
+    patch: { tags: [Auth], summary: 'Update name/phone', responses: { '200': { description: OK } } }
+
+  /properties:
+    get:
+      tags: [Properties]
+      summary: Properties the caller manages (owner via ownership, broker via assignment, admin all)
+      parameters: [{ $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/pageSize' }, { name: q, in: query, schema: { type: string } }]
+      responses: { '200': { description: Page of properties } }
+    post:
+      tags: [Properties]
+      summary: Register property (OWNER, ADMIN). Creator becomes primary owner.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PropertyInput' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /properties/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Properties], summary: 'Property with units, owners, images', responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error' } } }
+    patch: { tags: [Properties], summary: 'Edit property (address change resets verification)', responses: { '200': { description: OK } } }
+  /properties/{id}/verify:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Properties], summary: 'Admin verification (VERIFIED | REJECTED)', responses: { '200': { description: OK } } }
+  /properties/{id}/broker:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    put: { tags: [Properties], summary: 'Assign/unassign broker (owner only)', responses: { '200': { description: OK } } }
+  /properties/{id}/owners:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Properties], summary: 'Add co-owner with share percentage', responses: { '201': { description: OK } } }
+  /properties/{id}/images:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Properties], summary: 'Attach https image URL', responses: { '201': { description: OK } } }
+  /properties/{id}/history:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Properties], summary: 'Audit history for property and its units', responses: { '200': { description: OK } } }
+  /properties/{id}/units:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      tags: [Properties]
+      summary: Add unit
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UnitInput' } } } }
+      responses: { '201': { description: Created }, '409': { $ref: '#/components/responses/Error' } }
+  /units/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Properties], summary: 'Unit with listings and leases', responses: { '200': { description: OK } } }
+    patch: { tags: [Properties], summary: 'Edit unit; status only AVAILABLE<->MAINTENANCE (OCCUPIED/RESERVED owned by lifecycle -> 409 UNIT_LOCKED)', responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+
+  /listings/search:
+    get:
+      tags: [Listings & Search]
+      security: []
+      summary: Public search with filters, sorting, pagination and radius search
+      description: With `lat`/`lng` the API pre-filters by bounding box in SQL, then the FastAPI service computes Haversine distance. If it is down, an identical local calculation is used (`geo.engine = local-fallback`).
+      parameters:
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/pageSize' }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: area, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string, enum: [APARTMENT, HOUSE, VILLA, COMMERCIAL, PG] } }
+        - { name: minPrice, in: query, schema: { type: number } }
+        - { name: maxPrice, in: query, schema: { type: number } }
+        - { name: bedrooms, in: query, description: minimum, schema: { type: integer } }
+        - { name: bathrooms, in: query, description: minimum, schema: { type: integer } }
+        - { name: amenities, in: query, description: comma-separated; all must match, schema: { type: string, example: 'parking,lift' } }
+        - { name: availableOnly, in: query, schema: { type: boolean, default: true } }
+        - { name: featured, in: query, schema: { type: boolean } }
+        - { name: lat, in: query, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lng, in: query, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: radiusKm, in: query, schema: { type: number, maximum: 100, default: 10 } }
+        - { name: sort, in: query, schema: { type: string, enum: [newest, price_asc, price_desc, distance] } }
+      responses:
+        '200':
+          description: Page of listings
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Listing' } }, meta: { $ref: '#/components/schemas/PageMeta' }, geo: { type: object, nullable: true, properties: { engine: { type: string, enum: [fastapi, local-fallback] }, radiusKm: { type: number } } } } } } }
+        '422': { $ref: '#/components/responses/Error' }
+  /listings/public/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Listings & Search], security: [], summary: 'Published listing details', responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } }
+  /listings:
+    get: { tags: [Listings & Search], summary: 'Manage listings (owner/broker/admin)', parameters: [{ $ref: '#/components/parameters/page' }, { name: status, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+    post: { tags: [Listings & Search], summary: 'Create draft listing for a unit', requestBody: { content: { application/json: { example: { unitId: '<uuid>', title: 2BHK near Sector 17, price: 25000 } } } }, responses: { '201': { description: Created } } }
+  /listings/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    patch: { tags: [Listings & Search], summary: 'Edit listing', responses: { '200': { description: OK } } }
+  /listings/{id}/status:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Listings & Search], summary: 'Publish / expire / archive (publishing requires AVAILABLE unit and ACTIVE property; default expiry 30 days)', requestBody: { content: { application/json: { example: { status: PUBLISHED } } } }, responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /listings/{id}/feature:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Listings & Search], summary: 'Feature/unfeature (admin)', responses: { '200': { description: OK } } }
+  /listings/{id}/history:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Listings & Search], summary: 'Listing history', responses: { '200': { description: OK } } }
+
+  /inquiries:
+    get: { tags: [Inquiries & Visits], summary: 'Scoped inquiries (tenant own / managers of property)', parameters: [{ $ref: '#/components/parameters/page' }, { name: status, in: query, schema: { type: string, enum: [OPEN, RESPONDED, CLOSED] } }], responses: { '200': { description: OK } } }
+    post: { tags: [Inquiries & Visits], summary: 'Tenant inquiry on a published listing (never reserves the unit)', requestBody: { content: { application/json: { example: { listingId: '<uuid>', message: 'Is parking included?' } } } }, responses: { '201': { description: Created } } }
+  /inquiries/{id}/respond:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Inquiries & Visits], summary: 'Owner/broker response', responses: { '200': { description: OK } } }
+  /inquiries/{id}/assign:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Inquiries & Visits], summary: 'Reassign to broker/owner', responses: { '200': { description: OK } } }
+  /inquiries/{id}/close:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Inquiries & Visits], summary: 'Close inquiry', responses: { '200': { description: OK } } }
+  /inquiries/{id}/history:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Inquiries & Visits], summary: 'Inquiry history', responses: { '200': { description: OK } } }
+  /visits:
+    get: { tags: [Inquiries & Visits], summary: 'Scoped site visits', responses: { '200': { description: OK } } }
+    post: { tags: [Inquiries & Visits], summary: 'Request a 30-minute slot (10:00-18:00 UTC)', requestBody: { content: { application/json: { example: { listingId: '<uuid>', scheduledAt: '2026-12-22T11:00:00.000Z' } } } }, responses: { '201': { description: Created }, '409': { $ref: '#/components/responses/Error' } } }
+  /visits/availability:
+    get: { tags: [Inquiries & Visits], summary: 'Free slots for a date', parameters: [{ name: listingId, in: query, required: true, schema: { type: string } }, { name: date, in: query, required: true, schema: { type: string, format: date } }], responses: { '200': { description: OK } } }
+  /visits/{id}/status:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Inquiries & Visits], summary: 'Confirm / complete (managers) or cancel (tenant or managers)', responses: { '200': { description: OK } } }
+
+  /applications:
+    get: { tags: [Applications], summary: 'Scoped applications', responses: { '200': { description: OK } } }
+    post: { tags: [Applications], summary: 'Submit application (one open per applicant per unit; DB partial unique index)', requestBody: { content: { application/json: { example: { unitId: '<uuid>', monthlyIncome: 120000, occupants: 2, moveInDate: '2027-01-01' } } } }, responses: { '201': { description: Created }, '409': { $ref: '#/components/responses/Error' } } }
+  /applications/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Applications], summary: 'Application with documents and status history', responses: { '200': { description: OK } } }
+  /applications/{id}/review:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Applications], summary: 'UNDER_REVIEW / APPROVED / REJECTED. Approval locks the unit, sets it RESERVED and generates a DRAFT lease.', requestBody: { content: { application/json: { example: { status: APPROVED, note: Verified income } } } }, responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /applications/{id}/withdraw:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Applications], summary: 'Applicant withdraws', responses: { '200': { description: OK } } }
+
+  /leases:
+    get: { tags: [Leases], summary: 'Scoped leases (facility managers forbidden)', responses: { '200': { description: OK } } }
+  /leases/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Leases], summary: 'Lease with schedule, deposit, occupants, payments and audit trail', responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Lease' } } } } } }
+    patch: { tags: [Leases], summary: 'Edit DRAFT terms', responses: { '200': { description: OK } } }
+  /leases/{id}/approve:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Owner approval; sends SANDBOX e-signature envelope (DRAFT -> PENDING_SIGNATURE)', responses: { '200': { description: OK } } }
+  /leases/{id}/sign:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Tenant signs (sandbox, not legally binding)', requestBody: { content: { application/json: { example: { consent: true } } } }, responses: { '200': { description: OK } } }
+  /leases/{id}/activate:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Activate (owner). Row lock + overlap check + exclusion constraint; creates rent schedule and deposit.', responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /leases/{id}/renew:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Create renewal draft starting the day after current end', requestBody: { content: { application/json: { example: { months: 12, monthlyRent: 28500 } } } }, responses: { '201': { description: Created } } }
+  /leases/{id}/terminate:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Terminate/cancel; future unpaid periods cancelled', requestBody: { content: { application/json: { example: { note: Mutual agreement, effectiveDate: '2027-03-31' } } } }, responses: { '200': { description: OK } } }
+  /leases/{id}/occupants:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Leases], summary: 'Add occupant', responses: { '201': { description: Created } } }
+  /leases/{id}/occupants/{occupantId}:
+    parameters: [{ $ref: '#/components/parameters/id' }, { name: occupantId, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete: { tags: [Leases], summary: 'Remove occupant', responses: { '204': { description: Removed } } }
+
+  /rent:
+    get: { tags: [Rent & Deposits], summary: 'Rent schedules (scoped)', parameters: [{ name: leaseId, in: query, schema: { type: string } }, { name: status, in: query, schema: { type: string, enum: [DUE, PARTIAL, PAID, OVERDUE, CANCELLED] } }], responses: { '200': { description: OK } } }
+  /rent/summary:
+    get: { tags: [Rent & Deposits], summary: 'Billed, collected, outstanding, overdue, due in next 30 days', responses: { '200': { description: OK } } }
+  /deposits:
+    get: { tags: [Rent & Deposits], summary: 'Deposits with deductions and computed balance', responses: { '200': { description: OK } } }
+  /deposits/{id}/deductions:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Rent & Deposits], summary: 'Record deduction (owner; capped by balance)', responses: { '201': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /deposits/{id}/refund:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Rent & Deposits], summary: 'Refund after lease end', responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /deposits/{id}/history:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Rent & Deposits], summary: 'Deposit audit history', responses: { '200': { description: OK } } }
+
+  /payments:
+    get: { tags: [Payments], summary: 'Payment history (scoped)', responses: { '200': { description: OK } } }
+    post:
+      tags: [Payments]
+      summary: Pay a rent schedule via the sandbox gateway (idempotent)
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 100 } }]
+      requestBody: { required: true, content: { application/json: { example: { scheduleId: '<uuid>', amount: 27000 } } } }
+      responses:
+        '201': { description: Processed (SUCCEEDED or FAILED), content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '200': { description: Replay of an earlier request with the same key (header Idempotent-Replayed true) }
+        '409': { $ref: '#/components/responses/Error' }
+        '502': { description: Provider unavailable; payment left PENDING for webhook/reconciliation }
+  /payments/reconciliation:
+    get: { tags: [Payments], summary: 'Ledger vs schedule mismatches and stale pending payments', responses: { '200': { description: OK } } }
+  /payments/reconciliation/{id}/repair:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Payments], summary: 'Recompute a schedule from successful payments (admin)', responses: { '200': { description: OK } } }
+  /webhooks/payments:
+    post: { tags: [Payments], security: [{ webhookSignature: [] }], summary: 'Gateway webhook (signed, deduplicated by event id)', requestBody: { content: { application/json: { example: { id: evt_1, type: payment.succeeded, data: { paymentId: '<uuid>', providerRef: sbx_x } } } } }, responses: { '200': { description: Accepted or duplicate }, '401': { $ref: '#/components/responses/Error' } } }
+  /webhooks/esign:
+    post: { tags: [Leases], security: [{ webhookSignature: [] }], summary: 'E-signature webhook (signed, idempotent)', requestBody: { content: { application/json: { example: { id: evt_2, type: envelope.completed, data: { envelopeId: env_x } } } } }, responses: { '200': { description: Accepted } } }
+
+  /maintenance:
+    get: { tags: [Maintenance], summary: 'Scoped requests (tenant own, FM assigned, managers by property)', parameters: [{ name: status, in: query, schema: { type: string } }, { name: priority, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+    post: { tags: [Maintenance], summary: 'Raise request (active tenant for leased unit, owner, admin)', requestBody: { content: { application/json: { example: { unitId: '<uuid>', title: Geyser not heating, description: No hot water since morning, priority: HIGH } } } }, responses: { '201': { description: Created } } }
+  /maintenance/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Maintenance], summary: 'Request with assignments, expenses, history', responses: { '200': { description: OK } } }
+  /maintenance/{id}/assign:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Maintenance], summary: 'Assign facility manager', responses: { '200': { description: OK } } }
+  /maintenance/{id}/status:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Maintenance], summary: 'IN_PROGRESS/RESOLVED (assignee; note required to resolve), CLOSED/CANCELLED (requester/managers)', responses: { '200': { description: OK }, '409': { $ref: '#/components/responses/Error' } } }
+  /maintenance/{id}/expenses:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Maintenance], summary: 'Record expense', responses: { '201': { description: Created } } }
+
+  /documents:
+    get: { tags: [Documents], summary: 'My uploads, or documents for a record I am party to', parameters: [{ name: leaseId, in: query, schema: { type: string } }, { name: applicationId, in: query, schema: { type: string } }, { name: propertyId, in: query, schema: { type: string } }], responses: { '200': { description: OK }, '403': { $ref: '#/components/responses/Error' } } }
+    post:
+      tags: [Documents]
+      summary: 'Upload (multipart; pdf/png/jpeg/txt <= 5MB; magic bytes verified; link exactly one record)'
+      requestBody: { content: { multipart/form-data: { schema: { type: object, required: [file, category], properties: { file: { type: string, format: binary }, category: { type: string }, leaseId: { type: string }, applicationId: { type: string }, propertyId: { type: string } } } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' }, '413': { $ref: '#/components/responses/Error' } }
+  /documents/{id}/download:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [Documents], summary: 'Download (404 for non-parties; every attempt audited)', responses: { '200': { description: File }, '404': { $ref: '#/components/responses/Error' } } }
+  /documents/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete: { tags: [Documents], summary: 'Delete own document', responses: { '204': { description: Deleted } } }
+
+  /dashboard:
+    get: { tags: [Platform], summary: 'Role-specific dashboard data', responses: { '200': { description: OK } } }
+  /notifications:
+    get: { tags: [Platform], summary: 'Latest notifications and unread count', responses: { '200': { description: OK } } }
+  /notifications/read-all:
+    post: { tags: [Platform], summary: 'Mark all read', responses: { '204': { description: OK } } }
+  /notifications/{id}/read:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Platform], summary: 'Mark one read', responses: { '204': { description: OK } } }
+  /analytics/portfolio:
+    get: { tags: [Platform], summary: 'Occupancy, yield, arrears, maintenance cost, valuation per property (computed by FastAPI)', responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/Error' } } }
+  /analytics/areas:
+    get: { tags: [Platform], summary: 'Area-level aggregation', responses: { '200': { description: OK } } }
+  /geocode:
+    get: { tags: [Platform], summary: 'OpenStreetMap Nominatim geocode', parameters: [{ name: q, in: query, required: true, schema: { type: string } }], responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/Error' } } }
+  /admin/users:
+    get: { tags: [Platform], summary: 'List users (admin)', parameters: [{ name: role, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+    post: { tags: [Platform], summary: 'Provision FM/broker/owner/admin', responses: { '201': { description: Created } } }
+  /admin/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    patch: { tags: [Platform], summary: 'Activate/deactivate (revokes sessions)', responses: { '200': { description: OK } } }
+  /admin/audit:
+    get: { tags: [Platform], summary: 'Audit log', parameters: [{ name: entity, in: query, schema: { type: string } }, { name: entityId, in: query, schema: { type: string } }], responses: { '200': { description: OK } } }
+  /admin/jobs:
+    get: { tags: [Platform], summary: 'Background jobs', responses: { '200': { description: OK } } }
+  /admin/jobs/{id}/retry:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [Platform], summary: 'Re-queue a FAILED job (controlled recovery)', responses: { '200': { description: OK } } }

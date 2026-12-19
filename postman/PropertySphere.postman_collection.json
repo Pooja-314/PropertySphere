@@ -1,0 +1,2179 @@
+{
+  "info": {
+    "name": "PropertySphere API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Property listings, rental lifecycle and facility management API (Express + Prisma + PostgreSQL).\n\n**Auth**: `Authorization: Bearer <accessToken>` (JWT, 15 min). Refresh tokens rotate on every use; re-use of a rotated token revokes the whole session family.\n**Errors**: every error uses `{ \"error\": { \"code\", \"message\", \"details?\", \"requestId\" } }`. Send `x-request-id` to correlate logs.\n**Pagination**: list endpoints accept `page` (>=1) and `pageSize` (1-100, default 20) and return `{ data, meta: { page, pageSize, total, totalPages } }`.\n**Idempotency**: `POST /payments` requires an `Idempotency-Key` header (8-100 url-safe chars).\n**Sandbox**: payments and e-signature are sandbox adapters — no real money moves and signatures are not legally binding.\n"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api/v1"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Self-register (OWNER, BROKER or PROSPECTIVE_TENANT only)",
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"riya@example.com\",\n  \"password\": \"Secure123\",\n  \"name\": \"Riya Sharma\",\n  \"role\": \"PROSPECTIVE_TENANT\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Log in",
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@propertysphere.demo\",\n  \"password\": \"Demo@1234\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const b = pm.response.json(); if (b.accessToken) { pm.collectionVariables.set('accessToken', b.accessToken); pm.collectionVariables.set('refreshToken', b.refreshToken); }",
+                  "pm.test('login ok', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/refresh",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Rotate refresh token",
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"<token>\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Revoke refresh token",
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Current user",
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /auth/me",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Update name/phone",
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Properties",
+      "item": [
+        {
+          "name": "GET /properties",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Properties the caller manages (owner via ownership, broker via assignment, admin all)",
+            "url": {
+              "raw": "{{baseUrl}}/properties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /properties",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Register property (OWNER, ADMIN). Creator becomes primary owner.",
+            "url": {
+              "raw": "{{baseUrl}}/properties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /properties/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Property with units, owners, images",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /properties/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Edit property (address change resets verification)",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /properties/{id}/verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Admin verification (VERIFIED | REJECTED)",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "verify"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PUT /properties/{id}/broker",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assign/unassign broker (owner only)",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/broker",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "broker"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /properties/{id}/owners",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Add co-owner with share percentage",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/owners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "owners"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /properties/{id}/images",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Attach https image URL",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "images"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /properties/{id}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Audit history for property and its units",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /properties/{id}/units",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Add unit",
+            "url": {
+              "raw": "{{baseUrl}}/properties/:id/units",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "properties",
+                ":id",
+                "units"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /units/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Unit with listings and leases",
+            "url": {
+              "raw": "{{baseUrl}}/units/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /units/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Edit unit; status only AVAILABLE<->MAINTENANCE (OCCUPIED/RESERVED owned by lifecycle -> 409 UNIT_LOCKED)",
+            "url": {
+              "raw": "{{baseUrl}}/units/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "units",
+                ":id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Listings & Search",
+      "item": [
+        {
+          "name": "GET /listings/search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Public search with filters, sorting, pagination and radius search",
+            "url": {
+              "raw": "{{baseUrl}}/listings/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                "search"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /listings/public/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Published listing details",
+            "url": {
+              "raw": "{{baseUrl}}/listings/public/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                "public",
+                ":id"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "GET /listings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Manage listings (owner/broker/admin)",
+            "url": {
+              "raw": "{{baseUrl}}/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /listings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Create draft listing for a unit",
+            "url": {
+              "raw": "{{baseUrl}}/listings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitId\": \"<uuid>\",\n  \"title\": \"2BHK near Sector 17\",\n  \"price\": 25000\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /listings/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Edit listing",
+            "url": {
+              "raw": "{{baseUrl}}/listings/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /listings/{id}/status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Publish / expire / archive (publishing requires AVAILABLE unit and ACTIVE property; default expiry 30 days)",
+            "url": {
+              "raw": "{{baseUrl}}/listings/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                ":id",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"PUBLISHED\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /listings/{id}/feature",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Feature/unfeature (admin)",
+            "url": {
+              "raw": "{{baseUrl}}/listings/:id/feature",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                ":id",
+                "feature"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /listings/{id}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Listing history",
+            "url": {
+              "raw": "{{baseUrl}}/listings/:id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "listings",
+                ":id",
+                "history"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inquiries & Visits",
+      "item": [
+        {
+          "name": "GET /inquiries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Scoped inquiries (tenant own / managers of property)",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /inquiries",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Tenant inquiry on a published listing (never reserves the unit)",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"<uuid>\",\n  \"message\": \"Is parking included?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /inquiries/{id}/respond",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Owner/broker response",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/:id/respond",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                ":id",
+                "respond"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /inquiries/{id}/assign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Reassign to broker/owner",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/:id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                ":id",
+                "assign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /inquiries/{id}/close",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Close inquiry",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/:id/close",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                ":id",
+                "close"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /inquiries/{id}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inquiry history",
+            "url": {
+              "raw": "{{baseUrl}}/inquiries/:id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "inquiries",
+                ":id",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /visits",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Scoped site visits",
+            "url": {
+              "raw": "{{baseUrl}}/visits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "visits"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /visits",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Request a 30-minute slot (10:00-18:00 UTC)",
+            "url": {
+              "raw": "{{baseUrl}}/visits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "visits"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"listingId\": \"<uuid>\",\n  \"scheduledAt\": \"2026-12-22T11:00:00.000Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /visits/availability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Free slots for a date",
+            "url": {
+              "raw": "{{baseUrl}}/visits/availability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "visits",
+                "availability"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /visits/{id}/status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Confirm / complete (managers) or cancel (tenant or managers)",
+            "url": {
+              "raw": "{{baseUrl}}/visits/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "visits",
+                ":id",
+                "status"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Applications",
+      "item": [
+        {
+          "name": "GET /applications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Scoped applications",
+            "url": {
+              "raw": "{{baseUrl}}/applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /applications",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Submit application (one open per applicant per unit; DB partial unique index)",
+            "url": {
+              "raw": "{{baseUrl}}/applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitId\": \"<uuid>\",\n  \"monthlyIncome\": 120000,\n  \"occupants\": 2,\n  \"moveInDate\": \"2027-01-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /applications/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Application with documents and status history",
+            "url": {
+              "raw": "{{baseUrl}}/applications/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /applications/{id}/review",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "UNDER_REVIEW / APPROVED / REJECTED. Approval locks the unit, sets it RESERVED and generates a DRAFT lease.",
+            "url": {
+              "raw": "{{baseUrl}}/applications/:id/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                ":id",
+                "review"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\",\n  \"note\": \"Verified income\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /applications/{id}/withdraw",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Applicant withdraws",
+            "url": {
+              "raw": "{{baseUrl}}/applications/:id/withdraw",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications",
+                ":id",
+                "withdraw"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leases",
+      "item": [
+        {
+          "name": "GET /leases",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Scoped leases (facility managers forbidden)",
+            "url": {
+              "raw": "{{baseUrl}}/leases",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /leases/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Lease with schedule, deposit, occupants, payments and audit trail",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /leases/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Edit DRAFT terms",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/approve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Owner approval; sends SANDBOX e-signature envelope (DRAFT -> PENDING_SIGNATURE)",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "approve"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/sign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Tenant signs (sandbox, not legally binding)",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/sign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "sign"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/activate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Activate (owner). Row lock + overlap check + exclusion constraint; creates rent schedule and deposit.",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "activate"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/renew",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Create renewal draft starting the day after current end",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/renew",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "renew"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"months\": 12,\n  \"monthlyRent\": 28500\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/terminate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Terminate/cancel; future unpaid periods cancelled",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/terminate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "terminate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Mutual agreement\",\n  \"effectiveDate\": \"2027-03-31\"\n}"
+            }
+          }
+        },
+        {
+          "name": "POST /leases/{id}/occupants",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Add occupant",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/occupants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "occupants"
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /leases/{id}/occupants/{occupantId}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Remove occupant",
+            "url": {
+              "raw": "{{baseUrl}}/leases/:id/occupants/:occupantId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leases",
+                ":id",
+                "occupants",
+                ":occupantId"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /webhooks/esign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "E-signature webhook (signed, idempotent)",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/esign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "esign"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_2\",\n  \"type\": \"envelope.completed\",\n  \"data\": {\n    \"envelopeId\": \"env_x\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rent & Deposits",
+      "item": [
+        {
+          "name": "GET /rent",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Rent schedules (scoped)",
+            "url": {
+              "raw": "{{baseUrl}}/rent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rent"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /rent/summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Billed, collected, outstanding, overdue, due in next 30 days",
+            "url": {
+              "raw": "{{baseUrl}}/rent/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "rent",
+                "summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /deposits",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Deposits with deductions and computed balance",
+            "url": {
+              "raw": "{{baseUrl}}/deposits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deposits"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /deposits/{id}/deductions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record deduction (owner; capped by balance)",
+            "url": {
+              "raw": "{{baseUrl}}/deposits/:id/deductions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deposits",
+                ":id",
+                "deductions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /deposits/{id}/refund",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Refund after lease end",
+            "url": {
+              "raw": "{{baseUrl}}/deposits/:id/refund",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deposits",
+                ":id",
+                "refund"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /deposits/{id}/history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Deposit audit history",
+            "url": {
+              "raw": "{{baseUrl}}/deposits/:id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deposits",
+                ":id",
+                "history"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payments",
+      "item": [
+        {
+          "name": "GET /payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Payment history (scoped)",
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /payments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Pay a rent schedule via the sandbox gateway (idempotent)",
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduleId\": \"<uuid>\",\n  \"amount\": 27000\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /payments/reconciliation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Ledger vs schedule mismatches and stale pending payments",
+            "url": {
+              "raw": "{{baseUrl}}/payments/reconciliation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "reconciliation"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /payments/reconciliation/{id}/repair",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Recompute a schedule from successful payments (admin)",
+            "url": {
+              "raw": "{{baseUrl}}/payments/reconciliation/:id/repair",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "reconciliation",
+                ":id",
+                "repair"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /webhooks/payments",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Gateway webhook (signed, deduplicated by event id)",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"evt_1\",\n  \"type\": \"payment.succeeded\",\n  \"data\": {\n    \"paymentId\": \"<uuid>\",\n    \"providerRef\": \"sbx_x\"\n  }\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Maintenance",
+      "item": [
+        {
+          "name": "GET /maintenance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Scoped requests (tenant own, FM assigned, managers by property)",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /maintenance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Raise request (active tenant for leased unit, owner, admin)",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unitId\": \"<uuid>\",\n  \"title\": \"Geyser not heating\",\n  \"description\": \"No hot water since morning\",\n  \"priority\": \"HIGH\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /maintenance/{id}",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Request with assignments, expenses, history",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /maintenance/{id}/assign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Assign facility manager",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance/:id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance",
+                ":id",
+                "assign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /maintenance/{id}/status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "IN_PROGRESS/RESOLVED (assignee; note required to resolve), CLOSED/CANCELLED (requester/managers)",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance/:id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance",
+                ":id",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /maintenance/{id}/expenses",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Record expense",
+            "url": {
+              "raw": "{{baseUrl}}/maintenance/:id/expenses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "maintenance",
+                ":id",
+                "expenses"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "GET /documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "My uploads, or documents for a record I am party to",
+            "url": {
+              "raw": "{{baseUrl}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Upload (multipart; pdf/png/jpeg/txt <= 5MB; magic bytes verified; link exactly one record)",
+            "url": {
+              "raw": "{{baseUrl}}/documents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /documents/{id}/download",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Download (404 for non-parties; every attempt audited)",
+            "url": {
+              "raw": "{{baseUrl}}/documents/:id/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents",
+                ":id",
+                "download"
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /documents/{id}",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Delete own document",
+            "url": {
+              "raw": "{{baseUrl}}/documents/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "documents",
+                ":id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Platform",
+      "item": [
+        {
+          "name": "GET /dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Role-specific dashboard data",
+            "url": {
+              "raw": "{{baseUrl}}/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Latest notifications and unread count",
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /notifications/read-all",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Mark all read",
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /notifications/{id}/read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Mark one read",
+            "url": {
+              "raw": "{{baseUrl}}/notifications/:id/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                ":id",
+                "read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /analytics/portfolio",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Occupancy, yield, arrears, maintenance cost, valuation per property (computed by FastAPI)",
+            "url": {
+              "raw": "{{baseUrl}}/analytics/portfolio",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "portfolio"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /analytics/areas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Area-level aggregation",
+            "url": {
+              "raw": "{{baseUrl}}/analytics/areas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "analytics",
+                "areas"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /geocode",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "OpenStreetMap Nominatim geocode",
+            "url": {
+              "raw": "{{baseUrl}}/geocode",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "geocode"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/users",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "List users (admin)",
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/users",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Provision FM/broker/owner/admin",
+            "url": {
+              "raw": "{{baseUrl}}/admin/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/users/{id}",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Activate/deactivate (revokes sessions)",
+            "url": {
+              "raw": "{{baseUrl}}/admin/users/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "users",
+                ":id"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/audit",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Audit log",
+            "url": {
+              "raw": "{{baseUrl}}/admin/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "audit"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /admin/jobs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Background jobs",
+            "url": {
+              "raw": "{{baseUrl}}/admin/jobs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "jobs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /admin/jobs/{id}/retry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Re-queue a FAILED job (controlled recovery)",
+            "url": {
+              "raw": "{{baseUrl}}/admin/jobs/:id/retry",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "jobs",
+                ":id",
+                "retry"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
