@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.env
+.env.*
+!.env.example
+uploads/
+__pycache__/
+.pytest_cache/
+.venv/
+playwright-report/
+test-results/
+*.log
+!apps/api/.env.test

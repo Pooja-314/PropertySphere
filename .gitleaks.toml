@@ -1,0 +1,5 @@
+[extend]
+useDefault = true
+[allowlist]
+description = "Dummy secrets used only by automated tests and the local seed profile"
+paths = ['''apps/api/\.env\.test''', '''docker-compose\.yml''', '''\.github/workflows/ci\.yml''']
