@@ -32,6 +32,8 @@
   - `next` nested `postcss`/`sharp`: build-time CSS processing and image optimisation; the app is a static export with `images.unoptimized`, so `sharp` is not executed at runtime.
   - Accepted risk, tracked; CI fails on **critical** and reports **high**.
 - Zod upgraded to v4 to clear a high-severity advisory.
+- 2026-12-19 CI fix: Vitest 3 -> 4.1 (dev-only, clears critical GHSA-82fw-gwwq-j7x9 and tinypool GHSA-5gmw-xhrv-c9v3/GHSA-85c8-ppgw-ccpr); pytest 9.2.0 (PYSEC-2026-1845); `npm audit fix` (non-breaking lockfile refresh); web image now runs as non-root `USER 101` (Trivy DS-0002). `npm audit --audit-level=critical` is clean for prod **and** dev deps; `pip-audit` clean for runtime and dev requirements; gitleaks clean.
+- Rejected Dependabot majors (breaking): `@prisma/adapter-pg` 7 (must match Prisma client 6), `eslint` 10 (plugin support pending). Accepted: actions/checkout, setup-node, upload-artifact v7, gitleaks-action v3, trivy-action v0.36.0, helmet 9, jsdom 31, @vitejs/plugin-react 6, httpx 0.29, pytest 9.2, ruff 0.17.7.
 
 ## Known residual risks
 - Refresh token in `localStorage` (static hosting). Mitigations: short access TTL, rotation + reuse detection, strict CSP on API. Production hardening: same-site API domain + httpOnly cookie.
