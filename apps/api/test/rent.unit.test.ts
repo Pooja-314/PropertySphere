@@ -54,3 +54,13 @@ describe('webhook signatures', () => {
     expect(verify('secret-secret-secret', '{"a":1}', undefined)).toBe(false);
   });
 });
+
+describe('test cleanup safety', async () => {
+  const { assertSafeTestDb } = await import('./helpers');
+  it('only allows a local *_test database under NODE_ENV=test', () => {
+    expect(() => assertSafeTestDb('postgresql://u@localhost:5432/propertysphere_test', 'test')).not.toThrow();
+    expect(() => assertSafeTestDb('postgresql://u@dpg-x.oregon-postgres.render.com/insurecore', 'test')).toThrow(/Refusing/);
+    expect(() => assertSafeTestDb('postgresql://u@localhost:5432/propertysphere', 'test')).toThrow(/Refusing/);
+    expect(() => assertSafeTestDb('postgresql://u@localhost:5432/propertysphere_test', 'production')).toThrow(/Refusing/);
+  });
+});
