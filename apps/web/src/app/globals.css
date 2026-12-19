@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-brand-50: #eef6f4;
+  --color-brand-100: #d5ebe5;
+  --color-brand-500: #1f7a68;
+  --color-brand-600: #17624f;
+  --color-brand-700: #124c3e;
+  --color-ink: #10231f;
+  --color-sand: #f6f4ef;
+  --color-accent: #d97a2b;
+}
+
+body { @apply bg-sand text-ink antialiased; }
+@utility card { @apply rounded-xl border border-stone-200 bg-white shadow-sm; }
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
+@utility btn-secondary { @apply btn border border-stone-300 bg-white text-ink hover:bg-stone-50; }
+@utility btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+@utility input { @apply w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm placeholder:text-stone-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none; }
+@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-600; }
+@utility th { @apply px-4 py-2 text-left text-xs font-semibold uppercase tracking-wide text-stone-500; }
+@utility td { @apply px-4 py-3 text-sm; }
