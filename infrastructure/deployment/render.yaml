@@ -1,0 +1,31 @@
+# Render Blueprint — free plan only. Database is NOT provisioned here (reuse an existing one; see docs/deployment/DEPLOYMENT.md).
+services:
+  - type: web
+    name: propertysphere-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: DATABASE_URL, sync: false }
+      - { key: REDIS_URL, sync: false }
+      - { key: JWT_ACCESS_SECRET, generateValue: true }
+      - { key: JWT_REFRESH_SECRET, generateValue: true }
+      - { key: PAYMENT_WEBHOOK_SECRET, generateValue: true }
+      - { key: ESIGN_WEBHOOK_SECRET, generateValue: true }
+      - { key: ANALYTICS_API_KEY, generateValue: true }
+      - { key: ANALYTICS_URL, fromService: { type: web, name: propertysphere-analytics, envVarKey: RENDER_EXTERNAL_URL } }
+      - { key: CORS_ORIGINS, sync: false }
+      - { key: STORAGE_DRIVER, value: db }
+      - { key: RUN_WORKER, value: "true" }
+  - type: web
+    name: propertysphere-analytics
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/analytics/Dockerfile
+    dockerContext: ./apps/analytics
+    healthCheckPath: /health
+    envVars:
+      - { key: ANALYTICS_API_KEY, fromService: { type: web, name: propertysphere-api, envVarKey: ANALYTICS_API_KEY } }
