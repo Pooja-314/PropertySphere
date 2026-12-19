@@ -33,7 +33,7 @@ jobs:
           sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" apps/api/.env.test
           npm -w apps/api run test:cov -- --coverage.reporter=text-summary --coverage.reporter=json-summary
       - run: npm -w apps/api run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: api-coverage, path: apps/api/coverage/coverage-summary.json }
 
   web:
@@ -94,7 +94,7 @@ jobs:
           (cd apps/web/out && python -m http.server 3000 &)
           npx wait-on -t 60000 http://localhost:4000/ready http://localhost:3000
           npm -w apps/web run e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright-report, path: apps/web/playwright-report }
 

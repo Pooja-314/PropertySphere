@@ -22,5 +22,5 @@ jobs:
         run: |
           psql postgresql://postgres:restore@localhost:5433/restore -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
           TARGET_DATABASE_URL=postgresql://postgres:restore@localhost:5433/restore infrastructure/deployment/restore.sh backup.dump || echo "restore warnings (schema-qualified dump)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: "db-backup-${{ github.run_id }}", path: backup.dump, retention-days: 90 }
