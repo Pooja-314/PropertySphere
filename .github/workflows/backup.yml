@@ -14,7 +14,7 @@ jobs:
         ports: ["5433:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Dump
         run: DATABASE_URL="${{ secrets.BACKUP_DATABASE_URL }}" SCHEMA="${{ vars.BACKUP_SCHEMA || 'propertysphere' }}" infrastructure/deployment/backup.sh backup.dump
