@@ -69,6 +69,9 @@ export function createApp() {
   const specPath = path.resolve(__dirname, '../../../docs/api/openapi.yaml');
   if (fs.existsSync(specPath)) {
     const spec = YAML.parse(fs.readFileSync(specPath, 'utf8'));
+    // Swagger UI preselects the first server, so the deployed URL goes first; localhost stays for development.
+    const publicUrl = config.PUBLIC_API_URL ?? process.env.RENDER_EXTERNAL_URL;
+    if (publicUrl) spec.servers = [{ url: `${publicUrl.replace(/\/+$/, '')}/api/v1`, description: 'Production' }, ...spec.servers];
     app.get('/api/v1/openapi.json', (_req, res) => res.json(spec));
     app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
   }
