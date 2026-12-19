@@ -1,0 +1,135 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: { contents: read }
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API lint + tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: propertysphere_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ci" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/propertysphere_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx prisma generate --schema prisma/schema.prisma
+      - run: npx prisma migrate deploy --schema prisma/schema.prisma
+      - run: npm -w apps/api run lint
+      - name: Tests with coverage
+        run: |
+          sed -i "s#^DATABASE_URL=.*#DATABASE_URL=$DATABASE_URL#" apps/api/.env.test
+          npm -w apps/api run test:cov -- --coverage.reporter=text-summary --coverage.reporter=json-summary
+      - run: npm -w apps/api run build
+      - uses: actions/upload-artifact@v4
+        with: { name: api-coverage, path: apps/api/coverage/coverage-summary.json }
+
+  web:
+    name: Web lint + tests + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm -w apps/web run lint
+      - run: npm -w apps/web test
+      - run: npm -w apps/web run build
+
+  analytics:
+    name: Analytics lint + tests
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/analytics } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: apps/analytics/requirements-dev.txt }
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check app tests benchmarks
+      - run: pytest -q
+
+  e2e:
+    name: Playwright end-to-end
+    runs-on: ubuntu-latest
+    needs: [api, web, analytics]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ci, POSTGRES_PASSWORD: ci, POSTGRES_DB: propertysphere }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ci" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/propertysphere
+      JWT_ACCESS_SECRET: ci-access-secret-0123456789abcdef0123456
+      JWT_REFRESH_SECRET: ci-refresh-secret-0123456789abcdef012345
+      PAYMENT_WEBHOOK_SECRET: ci-payment-webhook-secret
+      ESIGN_WEBHOOK_SECRET: ci-esign-webhook-secret
+      STORAGE_DRIVER: db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci && pip install -r apps/analytics/requirements.txt
+      - run: npx prisma generate --schema prisma/schema.prisma && npx prisma migrate deploy --schema prisma/schema.prisma
+      - run: npm run db:seed
+      - run: npm -w apps/web run build && npx playwright install --with-deps chromium
+      - name: Start stack and run e2e
+        run: |
+          (cd apps/analytics && uvicorn app.main:app --port 8000 &) 
+          (cd apps/api && npx tsx src/server.ts &)
+          (cd apps/web/out && python -m http.server 3000 &)
+          npx wait-on -t 60000 http://localhost:4000/ready http://localhost:3000
+          npm -w apps/web run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: apps/web/playwright-report }
+
+  security:
+    name: Security scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: npm audit (report high, fail on critical; accepted risks in docs/security/SECURITY_CHECKLIST.md)
+        run: |
+          npm audit --omit=dev --audit-level=high || true
+          npm audit --omit=dev --audit-level=critical
+      - name: pip-audit
+        run: pip install pip-audit && pip-audit -r apps/analytics/requirements.txt
+      - name: Trivy filesystem scan (deps, IaC, Dockerfiles)
+        uses: aquasecurity/trivy-action@0.28.0
+        with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "CRITICAL", exit-code: "1", ignore-unfixed: true }
+      - name: Trivy report (HIGH, informational)
+        uses: aquasecurity/trivy-action@0.28.0
+        with: { scan-type: fs, scanners: vuln, severity: HIGH, exit-code: "0", ignore-unfixed: true }
+
+  docker:
+    name: Docker build verification
+    runs-on: ubuntu-latest
+    needs: [api, web, analytics]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env && docker compose config -q
+      - run: docker build -f apps/api/Dockerfile -t propertysphere-api .
+      - run: docker build -f apps/web/Dockerfile -t propertysphere-web .
+      - run: docker build -t propertysphere-analytics apps/analytics

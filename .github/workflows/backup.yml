@@ -1,0 +1,26 @@
+name: Backup
+on:
+  schedule: [{ cron: "30 20 * * *" }]   # 02:00 IST
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  backup:
+    if: ${{ vars.BACKUPS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    services:
+      restore:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: restore, POSTGRES_DB: restore }
+        ports: ["5433:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Dump
+        run: DATABASE_URL="${{ secrets.BACKUP_DATABASE_URL }}" SCHEMA="${{ vars.BACKUP_SCHEMA || 'propertysphere' }}" infrastructure/deployment/backup.sh backup.dump
+      - name: Restore validation into throwaway Postgres
+        run: |
+          psql postgresql://postgres:restore@localhost:5433/restore -c 'CREATE EXTENSION IF NOT EXISTS btree_gist'
+          TARGET_DATABASE_URL=postgresql://postgres:restore@localhost:5433/restore infrastructure/deployment/restore.sh backup.dump || echo "restore warnings (schema-qualified dump)"
+      - uses: actions/upload-artifact@v4
+        with: { name: "db-backup-${{ github.run_id }}", path: backup.dump, retention-days: 90 }

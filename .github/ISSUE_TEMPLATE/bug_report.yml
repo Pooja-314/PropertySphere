@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a defect
+labels: [bug, triage]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: "What happened?", description: "Include the x-request-id from the error if available" }
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes: { label: Steps to reproduce }
+    validations: { required: true }
+  - type: dropdown
+    id: severity
+    attributes: { label: Severity, options: [S1 - data integrity / security, S2 - workflow blocked, S3 - degraded, S4 - cosmetic] }
+    validations: { required: true }
