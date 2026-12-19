@@ -1,7 +1,8 @@
 'use client';
 import type { ApiErrorBody } from '@propertysphere/shared';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+// `||` not `??`: an unset CI variable injects '' and would turn every request into a relative URL on the static host.
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1').replace(/\/+$/, '');
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown, public requestId?: string) { super(message); }

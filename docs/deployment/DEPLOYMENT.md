@@ -15,7 +15,7 @@
 ## 2. Target architecture
 ![Deployment](../architecture/diagrams/deployment.png)
 
-- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL=https://<api>.onrender.com/api/v1` and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
+- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL` (repository variable `PROD_API_URL`, default `https://propertysphere-api-gulm.onrender.com/api/v1`) and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
 - **API**: Render free web service from `apps/api/Dockerfile` (runs `prisma migrate deploy` then starts; `RUN_WORKER=true` runs the job worker in-process because free plans have no background workers).
 - **Analytics**: Render free web service from `apps/analytics/Dockerfile`.
 - **Database**: private connection string only in Render env vars; TLS (`sslmode=require`); dedicated schema keeps PropertySphere tables isolated from InsureCore; connection pool 10.
