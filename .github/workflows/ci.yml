@@ -117,10 +117,10 @@ jobs:
       - name: pip-audit
         run: pip install pip-audit && pip-audit -r apps/analytics/requirements.txt
       - name: Trivy filesystem scan (deps, IaC, Dockerfiles)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "CRITICAL", exit-code: "1", ignore-unfixed: true }
       - name: Trivy report (HIGH, informational)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with: { scan-type: fs, scanners: vuln, severity: HIGH, exit-code: "0", ignore-unfixed: true }
 
   docker:
