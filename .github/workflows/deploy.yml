@@ -6,6 +6,9 @@ on:
     tags: ["v*.*.*"]
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
+env:
+  # Repository variable PROD_API_URL overrides; the default keeps builds from silently shipping a relative API URL.
+  PROD_API_URL: ${{ vars.PROD_API_URL || 'https://propertysphere-api-gulm.onrender.com/api/v1' }}
 
 jobs:
   web-pages:
@@ -20,7 +23,7 @@ jobs:
       - run: npm ci
       - run: npm -w apps/web run build
         env:
-          NEXT_PUBLIC_API_URL: ${{ vars.PROD_API_URL }}
+          NEXT_PUBLIC_API_URL: ${{ env.PROD_API_URL }}
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
       - run: touch apps/web/out/.nojekyll
       - uses: actions/upload-pages-artifact@v3
@@ -52,6 +55,5 @@ jobs:
             [ -n "$hook" ] && curl -fsS -X POST "$hook" || echo "hook not configured; skipping"
           done
       - name: Smoke test
-        if: vars.PROD_API_URL != ''
         run: |
-          for i in $(seq 1 20); do curl -fsS "${{ vars.PROD_API_URL }}/../../ready" && exit 0; sleep 15; done; exit 1
+          for i in $(seq 1 20); do curl -fsS "${PROD_API_URL%/api/v1}/ready" && exit 0; sleep 15; done; exit 1
