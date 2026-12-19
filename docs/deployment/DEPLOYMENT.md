@@ -15,7 +15,7 @@
 ## 2. Target architecture
 ![Deployment](../architecture/diagrams/deployment.png)
 
-- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL=https://<api>.onrender.com/api/v1` and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
+- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL` (repository variable `PROD_API_URL`, default `https://propertysphere-api-gulm.onrender.com/api/v1`) and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
 - **API**: Render free web service from `apps/api/Dockerfile` (runs `prisma migrate deploy` then starts; `RUN_WORKER=true` runs the job worker in-process because free plans have no background workers).
 - **Analytics**: Render free web service from `apps/analytics/Dockerfile`.
 - **Database**: private connection string only in Render env vars; TLS (`sslmode=require`); dedicated schema keeps PropertySphere tables isolated from InsureCore; connection pool 10.
@@ -28,7 +28,6 @@
 3. Demo accounts are **not** created by deploys or migrations. Verify (read-only): `SELECT email, role, "isActive" FROM propertysphere."User" WHERE email LIKE '%@propertysphere.demo' ORDER BY email;`. To add only missing demo logins (never overwrites or resets): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' NODE_ENV=production ALLOW_SEED=true npm -w apps/api run seed:demo-users`. For a rich, idempotent demo dataset in the existing schema (6 cities, 18 units, 9 leases across all lifecycle states, ledger with overdue rent, CRM, maintenance, documents, notifications; creates only missing rows, never updates/deletes, keeps existing users): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' NODE_ENV=production ALLOW_SEED=true npm -w apps/api run seed:demo-data`. Legacy all-or-nothing seed (empty database only): `DATABASE_URL=<prod url> ALLOW_SEED=true NODE_ENV=production npm run db:seed`.
 4. GitHub → Settings → Pages → Source: GitHub Actions. Settings → Environments: create `staging` and `production` (add yourself as required reviewer on production). Variables: `PROD_API_URL`. Secrets: Render deploy hook URLs.
 5. Tag `v1.0.0` → Deploy workflow publishes Pages and triggers Render deploy hooks.
-
 ### Schema isolation & migrations (shared database)
 - `DATABASE_URL` **must** end with `?schema=propertysphere&sslmode=require`. The API derives the schema from that parameter and passes it to the pg driver adapter **and** pins the session `search_path` (`apps/api/src/lib/prisma.ts`); the adapter alone ignores `?schema=`, which previously sent every query to `public`.
 - Migrations: the API container runs `prisma migrate deploy` on every start (classic engine honours `?schema=`), so the `propertysphere` schema, its tables and its own `_prisma_migrations` history are created/updated before the server listens; already-applied migrations are skipped (repeatable). A failed migration exits the container and Render keeps the previous deploy. Never use `prisma db push`.
