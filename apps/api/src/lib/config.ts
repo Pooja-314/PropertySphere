@@ -19,6 +19,8 @@ const schema = z.object({
   NOMINATIM_URL: z.string().default('https://nominatim.openstreetmap.org'),
   NOTIFY_WEBHOOK_URL: z.string().optional(),
   RUN_WORKER: z.string().default('true'),
+  // Public base URL for API docs; Render injects RENDER_EXTERNAL_URL automatically.
+  PUBLIC_API_URL: z.string().url().optional(),
 });
 
 export const config = schema.parse(process.env);
