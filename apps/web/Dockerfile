@@ -15,5 +15,6 @@ RUN npm -w apps/web run build
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY infrastructure/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/out /usr/share/nginx/html
+USER 101
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/ || exit 1
