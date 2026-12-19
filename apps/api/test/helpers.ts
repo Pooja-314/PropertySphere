@@ -2,15 +2,26 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import type { Role } from '@prisma/client';
 import { createApp } from '../src/app';
-import { prisma } from '../src/lib/prisma';
+import { prisma, dbSchema, Prisma } from '../src/lib/prisma';
 import { signAccess } from '../src/lib/auth';
 
 export const app = createApp();
 export const api = () => request(app);
 
+/** Refuses to wipe anything but a local `*_test` database; cleanup must never reach a shared or production DB. */
+export function assertSafeTestDb(url = process.env.DATABASE_URL ?? '', env = process.env.NODE_ENV) {
+  const u = new URL(url);
+  const db = u.pathname.slice(1);
+  if (env !== 'test' || !['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) || !/_test$/.test(db))
+    throw new Error(`Refusing test cleanup: requires NODE_ENV=test and a local *_test database (got ${u.hostname}/${db})`);
+}
+
+// Truncates only PropertySphere's own tables (Prisma models) in the configured schema; other apps may share the database/schema.
 export async function resetDb() {
-  const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
-  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(',')} CASCADE`);
+  assertSafeTestDb();
+  const tables = await prisma.$queryRaw<Array<{ tablename: string }>>`SELECT tablename::text AS tablename FROM pg_tables WHERE schemaname = ${dbSchema} AND tablename = ANY(${Object.values(Prisma.ModelName)})`;
+  if (!tables.some((t) => t.tablename === 'Job')) throw new Error(`Schema "${dbSchema}" is not migrated (no "Job" table); run prisma migrate deploy against the test database`);
+  await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${dbSchema}"."${t.tablename}"`).join(',')} CASCADE`);
 }
 
 const hash = bcrypt.hashSync('Password1', 4);

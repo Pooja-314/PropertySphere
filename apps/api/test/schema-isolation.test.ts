@@ -5,7 +5,11 @@ import pg from 'pg';
 
 // Proves runtime queries (Prisma models, $queryRaw, worker jobs) go to the `?schema=` schema, never `public`.
 const SCHEMA = 'ps_isolation_test';
-const base = process.env.DATABASE_URL!;
+const raw = new URL(process.env.DATABASE_URL!);
+const HOME = raw.searchParams.get('schema') ?? 'public'; // the suite's normal schema must stay untouched
+raw.searchParams.delete('schema');
+const base = raw.toString();
+const withSchema = (s: string) => { const u = new URL(base); u.searchParams.set('schema', s); return u.toString(); };
 const admin = new pg.Client({ connectionString: base });
 const migrations = path.resolve(__dirname, '../../../prisma/migrations');
 
@@ -19,7 +23,7 @@ describe('schema isolation', () => {
       await admin.query(`SET search_path TO ${SCHEMA}; ${fs.readFileSync(path.join(migrations, dir, 'migration.sql'), 'utf8')}; SET search_path TO public`);
     }
     vi.resetModules();
-    vi.stubEnv('DATABASE_URL', `${base}?schema=${SCHEMA}`);
+    vi.stubEnv('DATABASE_URL', withSchema(SCHEMA));
     iso = await import('../src/lib/prisma');
   });
   afterAll(async () => {
@@ -32,12 +36,12 @@ describe('schema isolation', () => {
   it('parses the schema from DATABASE_URL', () => expect(iso.dbSchema).toBe(SCHEMA));
 
   it('writes Prisma model rows and raw SQL into the isolated schema only', async () => {
-    const before = Number((await admin.query('SELECT count(*) FROM public."Job"')).rows[0].count);
+    const before = Number((await admin.query(`SELECT count(*) FROM "${HOME}"."Job"`)).rows[0].count);
     const job = await iso.prisma.job.create({ data: { type: 'isolation.check' } });
     const [raw] = await iso.prisma.$queryRaw<Array<{ s: string }>>`SELECT current_schema()::text AS s`;
     expect(raw.s).toBe(SCHEMA);
     expect((await admin.query(`SELECT count(*) FROM ${SCHEMA}."Job" WHERE id = $1`, [job.id])).rows[0].count).toBe('1');
-    expect(Number((await admin.query('SELECT count(*) FROM public."Job"')).rows[0].count)).toBe(before);
+    expect(Number((await admin.query(`SELECT count(*) FROM "${HOME}"."Job"`)).rows[0].count)).toBe(before);
   });
 
   it('readiness ping fails when the schema is not migrated', async () => {
@@ -49,8 +53,8 @@ describe('schema isolation', () => {
 
   it('rejects unsafe schema names', async () => {
     vi.resetModules();
-    vi.stubEnv('DATABASE_URL', `${base}?schema=x;drop`);
+    vi.stubEnv('DATABASE_URL', withSchema('x;drop'));
     await expect(import('../src/lib/prisma')).rejects.toThrow(/lowercase SQL identifier/);
-    vi.stubEnv('DATABASE_URL', `${base}?schema=${SCHEMA}`);
+    vi.stubEnv('DATABASE_URL', withSchema(SCHEMA));
   });
 });
