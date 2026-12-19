@@ -1,0 +1,4 @@
+haversine radius n=  1000:    0.42 ms (24 within 10 km)
+haversine radius n= 10000:    3.62 ms (287 within 10 km)
+haversine radius n= 20000:    6.78 ms (645 within 10 km)
+POST /geo/radius (500 candidates, incl. validation): 4.98 ms avg over 50 calls
