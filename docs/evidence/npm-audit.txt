@@ -1,0 +1,1 @@
+{'@prisma/config': 'high', 'deepmerge-ts': 'high', 'effect': 'high', 'next': 'moderate', 'postcss': 'high', 'prisma': 'high', 'sharp': 'high'}

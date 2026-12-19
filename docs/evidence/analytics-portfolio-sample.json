@@ -1,0 +1,99 @@
+{
+    "as_of": "2026-12-19",
+    "totals": {
+        "properties": 2,
+        "lettable_units": 6,
+        "occupied_units": 1,
+        "occupancy_rate_pct": 16.67,
+        "billed": 108000,
+        "collected": 67500,
+        "outstanding_rent": 40500,
+        "arrears": 13500,
+        "arrears_aging": {
+            "0-30": 13500,
+            "31-60": 0,
+            "61-90": 0,
+            "90+": 0
+        },
+        "collection_rate_pct": 62.5,
+        "annual_contracted_rent": 324000,
+        "maintenance_cost_12m": 1450,
+        "market_value": 72000000,
+        "gross_yield_pct": 0.45,
+        "net_yield_pct": 0.45
+    },
+    "properties": [
+        {
+            "property_id": "bebe1b91-2eb2-4739-bd1f-780a88818107",
+            "name": "Sunrise Residency",
+            "city": "Chandigarh",
+            "area": "Sector 8",
+            "lettable_units": 3,
+            "occupied_units": 1,
+            "occupancy_rate_pct": 33.33,
+            "annual_contracted_rent": 324000,
+            "annual_potential_rent": 1188000,
+            "vacancy_loss": 864000,
+            "maintenance_cost_12m": 1450,
+            "maintenance_cost_ratio_pct": 0.45,
+            "net_operating_income": 322550,
+            "gross_yield_pct": 0.77,
+            "net_yield_pct": 0.77,
+            "billed": 108000,
+            "collected": 67500,
+            "outstanding_rent": 40500,
+            "arrears": 13500,
+            "arrears_aging": {
+                "0-30": 13500,
+                "31-60": 0,
+                "61-90": 0,
+                "90+": 0
+            },
+            "collection_rate_pct": 62.5,
+            "valuation": {
+                "income_value": 9215714.29,
+                "cap_rate_assumed": 0.035,
+                "value_per_sqft": 9333.33,
+                "price_to_rent_ratio": 35.35,
+                "indicator": "OVERVALUED"
+            },
+            "performance_score": 36.7
+        },
+        {
+            "property_id": "f1d23e01-7a30-443e-8cc9-c284b0302f7d",
+            "name": "Green Valley Villas",
+            "city": "Mohali",
+            "area": "Phase 7",
+            "lettable_units": 3,
+            "occupied_units": 0,
+            "occupancy_rate_pct": 0,
+            "annual_contracted_rent": 0,
+            "annual_potential_rent": 1242000,
+            "vacancy_loss": 1242000,
+            "maintenance_cost_12m": 0,
+            "maintenance_cost_ratio_pct": null,
+            "net_operating_income": 0,
+            "gross_yield_pct": 0,
+            "net_yield_pct": 0,
+            "billed": 0,
+            "collected": 0,
+            "outstanding_rent": 0,
+            "arrears": 0,
+            "arrears_aging": {
+                "0-30": 0,
+                "31-60": 0,
+                "61-90": 0,
+                "90+": 0
+            },
+            "collection_rate_pct": null,
+            "valuation": {
+                "income_value": null,
+                "cap_rate_assumed": 0.035,
+                "value_per_sqft": 6666.67,
+                "price_to_rent_ratio": 24.15,
+                "indicator": null
+            },
+            "performance_score": 30
+        }
+    ]
+}

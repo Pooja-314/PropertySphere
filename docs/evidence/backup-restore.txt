@@ -1,0 +1,4 @@
+# Backup/restore validation 2026-12-19T09:01:11Z (local Postgres 16)
+backup.sh -> /tmp/ps.dump 82050 bytes (custom format)
+restore.sh -> fresh database ps_restore
+row counts after restore: Payment=3 RentSchedule=12; lease_no_overlap exclusion constraint present=1

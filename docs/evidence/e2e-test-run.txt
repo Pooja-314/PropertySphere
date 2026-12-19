@@ -1,0 +1,7 @@
+  ✓  2 e2e/workflows.spec.ts:11:1 › public discovery: search with filters and open a listing (1.2s)
+  ✓  3 e2e/workflows.spec.ts:25:1 › owner sees portfolio dashboard and analytics (1.1s)
+  ✓  4 e2e/workflows.spec.ts:33:1 › active tenant sees lease, rent schedule and can open maintenance form (1.0s)
+  ✓  5 e2e/workflows.spec.ts:43:1 › facility manager navigation is restricted and API denies lease access (718ms)
+  ✓  6 e2e/workflows.spec.ts:51:1 › prospective tenant can send an inquiry from a listing (1.1s)
+  1 skipped
+  5 passed (6.0s)

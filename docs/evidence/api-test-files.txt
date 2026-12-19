@@ -1,0 +1,15 @@
+ ✓ test/money.test.ts (9 tests) 1906ms
+   ✓ payments, deposits and reconciliation > requires an idempotency key  309ms
+ ✓ test/lifecycle.test.ts (9 tests) 1785ms
+   ✓ rental lifecycle engine > runs listing -> inquiry -> visit -> application -> approval -> lease -> activation end to end  379ms
+ ✓ test/operations.test.ts (11 tests) 1838ms
+   ✓ maintenance workflow > tenant raises, owner assigns, FM works and resolves, requester closes  369ms
+   ✓ search, geospatial and dependency failure > falls back to local Haversine when the analytics service is down  613ms
+ ✓ test/auth.test.ts (8 tests) 1322ms
+   ✓ authentication > registers, normalises email and never returns the hash  346ms
+   ✓ authentication > logs in with a generic error for bad credentials  553ms
+ ✓ test/authz.test.ts (6 tests) 430ms
+ ✓ test/openapi.test.ts (87 tests) 240ms
+ ✓ test/rent.unit.test.ts (8 tests) 4ms
+ Test Files  7 passed (7)
+      Tests  138 passed (138)

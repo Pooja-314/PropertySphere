@@ -1,0 +1,20 @@
+sequenceDiagram
+  autonumber
+  participant T as Tenant (web)
+  participant API as Express API
+  participant DB as PostgreSQL
+  participant G as Payment gateway (sandbox)
+  T->>API: POST /payments + Idempotency-Key
+  API->>DB: find payment by key
+  alt key seen
+    API-->>T: 200 replay (same body) or 409 (different body)
+  else new key
+    API->>DB: INSERT payment PENDING (unique key)
+    API->>G: charge amount+key with timeout
+    alt gateway error/timeout
+      API-->>T: 502, payment stays PENDING
+      G-->>API: signed webhook, dedup by event id
+    end
+    API->>DB: TX - settle if PENDING, lock schedule, paid within amount
+    API-->>T: 201 SUCCEEDED / FAILED
+  end

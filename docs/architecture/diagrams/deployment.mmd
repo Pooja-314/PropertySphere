@@ -1,0 +1,10 @@
+flowchart TB
+  U[Users] -->|HTTPS| GP[GitHub Pages<br/>static web build]
+  U -->|HTTPS| RA[Render free web service<br/>propertysphere-api<br/>API + in-process worker]
+  RA -->|HTTPS x-api-key| RP[Render free web service<br/>propertysphere-analytics]
+  RA -->|TLS, private credentials| PG[(Existing PostgreSQL<br/>dedicated schema 'propertysphere'<br/>documents stored as bytea)]
+  RA -.->|optional| KV[(Existing Redis / Key Value<br/>cache only, non-persistent OK)]
+  GH[GitHub Actions] -->|deploy hooks on tag| RA
+  GH -->|deploy hooks on tag| RP
+  GH -->|pages deploy| GP
+  GH -->|nightly pg_dump artifact| BK[(Backup artifact<br/>90-day retention)]

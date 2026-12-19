@@ -1,0 +1,38 @@
+flowchart LR
+  subgraph Client
+    B[Browser<br/>Next.js static SPA<br/>TanStack Query]
+  end
+  subgraph Edge["Free static hosting (GitHub Pages / Cloudflare Pages)"]
+    W[web: HTML/JS bundle]
+  end
+  subgraph API["Express API (Node 22, TypeScript)"]
+    R[REST /api/v1<br/>auth · RBAC · validation]
+    S[Domain modules<br/>properties · listings · CRM · applications<br/>leases · rent · payments · maintenance · documents]
+    J[Job worker<br/>FOR UPDATE SKIP LOCKED]
+  end
+  subgraph PY["FastAPI analytics (stateless)"]
+    A[Portfolio analytics<br/>Haversine geo search<br/>area aggregation]
+  end
+  DB[(PostgreSQL<br/>authoritative data<br/>constraints · exclusion · audit)]
+  RD[(Redis<br/>optional search cache)]
+  subgraph EXT["External adapters"]
+    OSM[OpenStreetMap<br/>tiles + Nominatim]
+    PAY[Payment gateway<br/>SANDBOX]
+    ES[E-signature<br/>SANDBOX]
+    NT[Notification webhook]
+    ST[Object storage<br/>local disk / Postgres bytea]
+  end
+  B --> W
+  B -- HTTPS JSON + JWT --> R
+  B -- map tiles --> OSM
+  R --> S --> DB
+  S -. cache .-> RD
+  S -- x-api-key, timeout, retry --> A
+  S -- geocode --> OSM
+  S --> PAY
+  S --> ES
+  S --> ST
+  J --> DB
+  J --> NT
+  PAY -- signed webhook --> R
+  ES -- signed webhook --> R

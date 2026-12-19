@@ -1,0 +1,17 @@
+stateDiagram-v2
+  [*] --> Listing_PUBLISHED: owner/broker publishes (unit AVAILABLE)
+  Listing_PUBLISHED --> Inquiry_OPEN: tenant inquiry (no reservation)
+  Listing_PUBLISHED --> Visit_REQUESTED: tenant books slot
+  Visit_REQUESTED --> Visit_CONFIRMED: broker confirms (unique slot)
+  Listing_PUBLISHED --> App_SUBMITTED: tenant applies (1 open/unit/applicant)
+  App_SUBMITTED --> App_UNDER_REVIEW
+  App_UNDER_REVIEW --> App_REJECTED
+  App_UNDER_REVIEW --> App_APPROVED: row lock on unit → unit RESERVED
+  App_APPROVED --> Lease_DRAFT: auto-generated
+  Lease_DRAFT --> Lease_PENDING_SIGNATURE: owner approval + sandbox envelope
+  Lease_PENDING_SIGNATURE --> Lease_SIGNED: tenant signs / signed webhook
+  Lease_SIGNED --> Lease_ACTIVE: owner activates (lock + overlap check + exclusion constraint)
+  Lease_ACTIVE --> Rent_Schedule: monthly periods + deposit
+  Lease_ACTIVE --> Lease_RENEWED: renewal activated
+  Lease_ACTIVE --> Lease_TERMINATED: unit AVAILABLE, future rent cancelled
+  Lease_ACTIVE --> Lease_EXPIRED: daily job

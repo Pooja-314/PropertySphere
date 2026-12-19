@@ -1,0 +1,22 @@
+# Live API evidence captured 2026-12-19T08:56:48Z
+## GET /ready
+{"status":"ready","checks":{"redis":"ready","database":"ok"}}
+## GET /health
+{"status":"ok","service":"api","uptimeSec":55}
+## Error envelope with propagated request id
+{"error":{"code":"UNAUTHORIZED","message":"Authentication required","requestId":"incident-demo-0001"}}
+## Geospatial search (FastAPI engine)
+{"geo": {"engine": "fastapi", "radiusKm": 8}, "meta": {"page": 1, "pageSize": 3, "total": 8, "totalPages": 3}, "results": [["4 BHK in Sector 8, Chandigarh", 1.75], ["3 BHK in Sector 8, Chandigarh", 1.75], ["1 bed PG room in IT Park, Chandigarh", 6.2]]}
+## Structured log lines (pino, redacted)
+{"level":30,"time":1797670561208,"pid":7459,"hostname":"vm","req":{"id":"38f35a21-9512-4abc-862d-36119ee6e638","method":"GET","url":"/api/v1/listings/search?featured=true&pageSize=6"},"res":{"statusCode":200},"responseTime":41,"msg":"request completed"}
+{"level":30,"time":1797670561456,"pid":7459,"hostname":"vm","req":{"id":"51104e5e-2335-40e9-a190-7209376d22e2","method":"GET","url":"/api/v1/listings/search?sort=newest&page=1"},"res":{"statusCode":200},"responseTime":20,"msg":"request completed"}
+{"level":30,"time":1797670561482,"pid":7459,"hostname":"vm","req":{"id":"3c79ab0c-b78e-4918-a4e9-c10b4137e336","method":"GET","url":"/api/v1/listings/search?city=Chandigarh&sort=newest&page=1"},"res":{"statusCode":200},"responseTime":20,"msg":"request completed"}
+## /metrics (excerpt)
+# TYPE http_requests_total counter
+http_requests_total 144
+http_errors_total{class="5xx"} 0
+http_errors_total{class="4xx"} 2
+http_request_duration_ms_avg 16.30
+jobs_total{status="done"} 0
+jobs_total{status="failed"} 0
+process_uptime_seconds 54

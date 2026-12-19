@@ -1,0 +1,53 @@
+erDiagram
+  User ||--o{ PropertyOwnership : owns
+  Property ||--|{ PropertyOwnership : "owned by"
+  User |o--o{ Property : brokers
+  Property ||--o{ PropertyImage : has
+  Property ||--o{ Unit : contains
+  Unit ||--o{ Listing : "advertised by"
+  Listing ||--o{ Inquiry : receives
+  Listing ||--o{ SiteVisit : schedules
+  Unit ||--o{ Application : receives
+  User ||--o{ Application : submits
+  Application ||--o| Lease : generates
+  Unit ||--o{ Lease : "let via"
+  User ||--o{ Lease : "tenant of"
+  Lease |o--o| Lease : "renewed from"
+  Lease ||--o{ Occupant : includes
+  Lease ||--o{ RentSchedule : bills
+  RentSchedule ||--o{ Payment : "settled by"
+  Lease ||--o| Deposit : secures
+  Deposit ||--o{ DepositDeduction : has
+  Unit ||--o{ MaintenanceRequest : raises
+  MaintenanceRequest ||--o{ MaintenanceAssignment : "assigned via"
+  MaintenanceRequest ||--o{ MaintenanceExpense : costs
+  Document }o--o| Property : "attached to"
+  Document }o--o| Lease : "attached to"
+  Document }o--o| Application : "attached to"
+  User ||--o{ Notification : receives
+  User ||--o{ AuditLog : performs
+  User ||--o{ RefreshToken : holds
+  Lease {
+    uuid id PK
+    uuid unitId FK
+    date startDate
+    date endDate
+    enum status
+    decimal monthlyRent
+  }
+  RentSchedule {
+    uuid id PK
+    date periodStart "unique per lease"
+    decimal amount "> 0"
+    decimal paidAmount "<= amount"
+  }
+  Payment {
+    uuid id PK
+    string idempotencyKey UK
+    string providerRef UK
+    enum status
+  }
+  Application {
+    uuid id PK
+    enum status "partial unique open/unit/applicant"
+  }
