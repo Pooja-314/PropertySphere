@@ -15,7 +15,7 @@
 ## 2. Target architecture
 ![Deployment](../architecture/diagrams/deployment.png)
 
-- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL=https://<api>.onrender.com/api/v1` and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
+- **Web**: GitHub Pages (HTTPS), built with `NEXT_PUBLIC_API_URL` (repository variable `PROD_API_URL`, default `https://propertysphere-api-gulm.onrender.com/api/v1`) and `NEXT_PUBLIC_BASE_PATH=/<repo>`.
 - **API**: Render free web service from `apps/api/Dockerfile` (runs `prisma migrate deploy` then starts; `RUN_WORKER=true` runs the job worker in-process because free plans have no background workers).
 - **Analytics**: Render free web service from `apps/analytics/Dockerfile`.
 - **Database**: private connection string only in Render env vars; TLS (`sslmode=require`); dedicated schema keeps PropertySphere tables isolated from InsureCore; connection pool 10.
@@ -25,7 +25,7 @@
 ## 3. Steps
 1. Push the repository to GitHub (public for free Pages).
 2. Render → New → Blueprint → select repo → `infrastructure/deployment/render.yaml`. Fill the `sync: false` secrets: `DATABASE_URL` (existing DB + `?schema=propertysphere&sslmode=require`), JWT secrets (`openssl rand -hex 32`), webhook secrets, `CORS_ORIGINS=https://<user>.github.io`.
-3. Seed demo data once from your machine: `DATABASE_URL=<prod url> ALLOW_SEED=true NODE_ENV=production npm run db:seed`.
+3. Demo accounts are **not** created by deploys or migrations. Verify (read-only): `SELECT email, role, "isActive" FROM propertysphere."User" WHERE email LIKE '%@propertysphere.demo' ORDER BY email;`. To add only missing demo logins (never overwrites or resets): `DATABASE_URL='<url>?schema=propertysphere&sslmode=require' NODE_ENV=production ALLOW_SEED=true npm -w apps/api run seed:demo-users`. For full demo data instead, seed once from your machine: `DATABASE_URL=<prod url> ALLOW_SEED=true NODE_ENV=production npm run db:seed`.
 4. GitHub → Settings → Pages → Source: GitHub Actions. Settings → Environments: create `staging` and `production` (add yourself as required reviewer on production). Variables: `PROD_API_URL`. Secrets: Render deploy hook URLs.
 5. Tag `v1.0.0` → Deploy workflow publishes Pages and triggers Render deploy hooks.
 
